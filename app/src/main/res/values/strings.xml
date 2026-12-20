@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">FreeBuddy</string>
+    <string name="tile_title">FreeBuddy · Управление ANC</string>
+    <string name="tile_anc">Тишина</string>
+    <string name="tile_aware">Прозрачность</string>
+    <string name="tile_off">Выкл.</string>
+    <string name="tile_anc_description">Включить шумоподавление</string>
+    <string name="tile_aware_description">Включить режим прозрачности</string>
+    <string name="tile_off_description">Выключить шумоподавление и прозрачность</string>
+    <string name="tile_permission">Разрешите FreeBuddy доступ к устройствам поблизости</string>
+    <string name="tile_enable_bluetooth">Включите Bluetooth на часах</string>
+    <string name="tile_pair">Сопрягите FreeBuds 5i с часами</string>
+    <string name="tile_failed">Не удалось подключиться к FreeBuds 5i</string>
+    <string name="tile_sent">FreeBuds 5i · %1$s</string>
+    <string name="compact_tile_title">FreeBuddy · ANC 2×1</string>
+    <string name="compact_tile_description">Тишина, прозрачность, выключение</string>
 </resources>

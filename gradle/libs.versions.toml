@@ -14,6 +14,8 @@ activityCompose = "1.13.0"
 coreSplashscreen = "1.2.0"
 
 [libraries]
+fragment = { module = "androidx.fragment:fragment", version = "1.3.6" }
+junit = { module = "junit:junit", version = "4.13.2" }
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

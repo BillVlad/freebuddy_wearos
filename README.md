@@ -11,7 +11,22 @@ This project is a written with AI (specially Gemini)... Ya, imma dumb for coding
 ## 🌟 Features
 
 - **Bidirectional State Sync:** Displays real-time battery status (Left, Right, Case) and actively synchronizes the ANC mode button highlight with the physical touch controls on your earbuds.
-- **Compact WearOS Tile (Widget):** Quickly switch ANC modes in one tap directly from the watch home screen. Executed asynchronously in the background using extremely efficient `LoadAction` without blinking or launching any foreground activities.
+- **Samsung 2×1 card** with three one-tap actions in a scrollable group alongside other Galaxy Watch cards.
+- **Full-screen Wear OS tile** with labeled buttons. Both layouts send the same Bluetooth commands in the background without opening an activity.
+
+## Galaxy Watch setup
+
+1. Pair the FreeBuds 5i with the watch, open FreeBuddy once and grant **Nearby devices** access on the watch.
+2. Scroll to the bottom of a Samsung card group, tap **+** (**Добавить карточки**) and select **FreeBuddy · ANC 2×1**. The card can be placed in the same list as Samsung Health or Battery.
+3. Tap the **mint** icon for noise cancellation, **blue** for awareness, or **gray** to turn both off. Colors identify the actions. To see the current mode reported by the earbuds, open FreeBuddy.
+
+<img src="app/src/main/res/drawable/compact_tile_preview.png" width="252" alt="Noise cancellation, awareness and off" />
+
+The compact card was tested on a Galaxy Watch4 Classic (SM-R890), One UI 8 Watch, Wear OS 6. It uses Samsung-specific manifest metadata (`com.samsung.android.wearable.tiles.LAYOUT_TYPE` set to `2x1`). Other launchers may ignore the size. For the standard full-screen tile, choose **FreeBuddy · Управление ANC** in the tile carousel.
+
+### Local builds
+
+Use `./gradlew :app:testDebugUnitTest :app:assembleRelease` for the regular package. On Windows use `gradlew.bat`. The project signs local release builds with the local Android debug key. If the installed app was signed with another key, use `./gradlew -PsideBySide :app:assembleRelease` to install a separate copy with the package ID `com.billvlad.freebuddy_wearos.tiles`. This copy needs its own Nearby devices permission.
 
 ---
 

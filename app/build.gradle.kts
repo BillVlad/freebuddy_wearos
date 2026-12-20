@@ -15,6 +15,9 @@ android {
         applicationId = "com.billvlad.freebuddy_wearos"
         minSdk = 30
         targetSdk = 36
+        if (providers.gradleProperty("sideBySide").isPresent) {
+            applicationIdSuffix = ".tiles"
+        }
         versionCode = 1
         versionName = "1.0"
 
@@ -50,6 +53,11 @@ android {
 dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
+    constraints {
+        implementation(libs.fragment) {
+            because("Activity Result APIs require Fragment 1.3 or later")
+        }
+    }
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling)
@@ -59,6 +67,7 @@ dependencies {
     implementation(libs.ui.graphics)
     implementation(libs.ui.tooling.preview)
     implementation(libs.wear.tooling.preview)
+    testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.ui.test.junit4)
     debugImplementation(libs.ui.test.manifest)
