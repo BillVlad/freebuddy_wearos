@@ -4,6 +4,7 @@
     <issue id="IconLocation">
         <ignore path="res/drawable/tile_preview.png" />
         <ignore path="res/drawable/compact_tile_preview.png" />
+        <ignore path="res/drawable/battery_tile_preview.png" />
         <ignore path="res/drawable-round/tile_preview.png" />
     </issue>
 </lint>

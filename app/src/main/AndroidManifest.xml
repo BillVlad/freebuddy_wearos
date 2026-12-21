@@ -91,6 +91,38 @@
                 android:name="com.samsung.android.wearable.tiles.category.CATEGORY_C"
                 android:resource="@string/compact_tile_description" />
         </service>
+        <service
+            android:name=".presentation.BatteryTileService"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/battery_tile_title"
+            android:description="@string/battery_tile_description"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <!-- Samsung shows a wide pill here on both screen shapes, not a square tile. -->
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/battery_tile_preview"
+                tools:ignore="TilePreviewImageFormat,SquareAndRoundTilePreviews" />
+            <!-- One UI Watch extension. Other hosts may ignore the requested size. -->
+            <meta-data
+                android:name="com.samsung.android.wearable.tiles.LAYOUT_TYPE"
+                android:value="2x1" />
+            <meta-data
+                android:name="com.samsung.android.wearable.tiles.category"
+                android:value="com.samsung.android.wearable.tiles.category.CONNECTED_DEVICES" />
+            <meta-data
+                android:name="com.samsung.android.wearable.tiles.category.CATEGORY_A"
+                android:resource="@string/app_name" />
+            <meta-data
+                android:name="com.samsung.android.wearable.tiles.category.CATEGORY_B"
+                android:resource="@string/battery_tile_title" />
+            <meta-data
+                android:name="com.samsung.android.wearable.tiles.category.CATEGORY_C"
+                android:resource="@string/battery_tile_description" />
+        </service>
     </application>
 
 </manifest>

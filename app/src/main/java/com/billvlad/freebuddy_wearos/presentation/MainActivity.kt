@@ -12,7 +12,7 @@ import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import java.io.BufferedInputStream
+import java.io.DataInputStream
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
                 val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
                 socket.connect()
                 bluetoothSocket = socket
+                BatteryReadings.attach(socket)
 
                 withContext(Dispatchers.Main) {
                     connectionStatus.value = "Подключено"
@@ -157,42 +158,15 @@ class MainActivity : ComponentActivity() {
     // Оптимизированный фоновый цикл чтения данных с буферизацией
     private fun startReaderLoop(socket: BluetoothSocket) {
         CoroutineScope(Dispatchers.IO).launch {
-            val inputStream = BufferedInputStream(socket.inputStream)
             try {
+                val input = DataInputStream(socket.inputStream.buffered())
                 while (socket.isConnected) {
-                    val firstByte = inputStream.read()
-                    if (firstByte == -1) break
-                    if (firstByte == 0x5A) {
-                        val lenHigh = inputStream.read()
-                        val lenLow = inputStream.read()
-                        if (lenHigh == -1 || lenLow == -1) break
-                        val dataLength = (lenHigh shl 8) or lenLow
-
-                        // ЗАЩИТА: Если длина пакета аномальная (>128 байт), игнорируем её.
-                        // Без этого при потере байта поток зависнет в вечном ожидании данных.
-                        if (dataLength <= 0 || dataLength > 128) {
-                            continue
-                        }
-
-                        val payload = ByteArray(dataLength)
-                        var totalRead = 0
-                        while (totalRead < dataLength) {
-                            val read = inputStream.read(payload, totalRead, dataLength - totalRead)
-                            if (read == -1) break
-                            totalRead += read
-                        }
-                        if (totalRead < dataLength) break
-
-                        val crcHigh = inputStream.read()
-                        val crcLow = inputStream.read()
-                        if (crcHigh == -1 || crcLow == -1) break
-
-                        parseIncomingPacket(payload)
-                    }
+                    parseIncomingPacket(input.readBudsPayload())
                 }
-            } catch (e: Exception) {
-                Log.e("Bluetooth", "Ошибка чтения потока", e)
+            } catch (e: IOException) {
+                Log.d("Bluetooth", "Поток FreeBuds закрыт", e)
             } finally {
+                BatteryReadings.detach(socket)
                 withContext(Dispatchers.Main) {
                     connectionStatus.value = "Отключено"
                     resetStates()
@@ -208,11 +182,8 @@ class MainActivity : ComponentActivity() {
         val serviceId = payload[1]
         val commandId = payload[2]
 
-        var tempLeft: Int? = null
-        var tempRight: Int? = null
-        var tempCase: Int? = null
+        val battery = parseBattery(payload)
         var tempAnc: Byte? = null
-        var hasBatteryUpdate = false
         var hasAncUpdate = false
 
         var i = 3
@@ -223,19 +194,6 @@ class MainActivity : ComponentActivity() {
 
             val pValue = ByteArray(pLength)
             System.arraycopy(payload, i + 2, pValue, 0, pLength)
-
-            if (serviceId == 0x01.toByte() && (commandId == 0x08.toByte() || commandId == 0x27.toByte() || commandId == 0x22.toByte())) {
-                if (pType == 2 && pLength >= 3) {
-                    val left = pValue[0].toInt() and 0xFF
-                    val right = pValue[1].toInt() and 0xFF
-                    val case = pValue[2].toInt() and 0xFF
-
-                    tempLeft = if (left != 0xFF && left <= 100) left else null
-                    tempRight = if (right != 0xFF && right <= 100) right else null
-                    tempCase = if (case != 0xFF && case <= 100) case else null
-                    hasBatteryUpdate = true
-                }
-            }
 
             if (serviceId == 0x2B.toByte() && (commandId == 0x2A.toByte() || commandId == 0x04.toByte())) {
                 if (pType == 1 && pLength == 1) {
@@ -249,10 +207,11 @@ class MainActivity : ComponentActivity() {
 
         // Переключаемся на главный поток ОДИН раз для атомарного обновления Compose-состояний
         withContext(Dispatchers.Main) {
-            if (hasBatteryUpdate) {
-                leftBattery.value = tempLeft
-                rightBattery.value = tempRight
-                caseBattery.value = tempCase
+            if (battery != null) {
+                leftBattery.value = battery.left
+                rightBattery.value = battery.right
+                caseBattery.value = battery.case
+                BatteryReadings.publish(applicationContext, battery)
             }
             if (hasAncUpdate) {
                 activeAncMode.value = tempAnc

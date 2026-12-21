@@ -18,8 +18,8 @@ android {
         if (providers.gradleProperty("sideBySide").isPresent) {
             applicationIdSuffix = ".tiles"
         }
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
     }
 

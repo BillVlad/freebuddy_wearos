@@ -14,4 +14,9 @@
     <string name="tile_sent">FreeBuds 5i · %1$s</string>
     <string name="compact_tile_title">FreeBuddy · ANC 2×1</string>
     <string name="compact_tile_description">Тишина, прозрачность, выключение</string>
+    <string name="battery_tile_title">FreeBuddy · Заряд 2×1</string>
+    <string name="battery_tile_description">Заряд наушников и кейса. Нажмите для обновления.</string>
+    <string name="battery_tile_accessibility">Левый %1$s, правый %2$s, кейс %3$s. Нажмите для обновления.</string>
+    <string name="battery_tile_unknown">нет данных</string>
+    <string name="battery_tile_failed">Нет данных. Проверьте подключение FreeBuds 5i.</string>
 </resources>

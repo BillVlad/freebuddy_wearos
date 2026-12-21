@@ -1,5 +1,46 @@
 package com.billvlad.freebuddy_wearos.presentation
 
+import java.io.DataInputStream
+
+internal data class BatteryLevels(val left: Int?, val right: Int?, val case: Int?)
+
+// Both the main screen and a one-shot tile request receive interleaved status packets.
+internal fun DataInputStream.readBudsPayload(): ByteArray {
+    while (true) {
+        if (readUnsignedByte() != 0x5A) continue
+        val length = readUnsignedShort()
+        if (length !in 3..128) continue
+        val payload = ByteArray(length)
+        readFully(payload)
+        val crc = readUnsignedShort()
+        val frame = byteArrayOf(0x5A, 0, length.toByte()) + payload
+        if (calculateCRC16XModem(frame) == crc) return payload
+    }
+}
+
+internal fun parseBattery(payload: ByteArray): BatteryLevels? {
+    if (payload.size < 3 || payload[1].toInt() != 0x01) return null
+    when (payload[2].toInt()) {
+        0x08, 0x22, 0x27 -> Unit
+        else -> return null
+    }
+
+    fun level(index: Int) = payload[index].toInt().takeIf { it in 0..100 }
+    var i = 3
+    while (i + 1 < payload.size) {
+        val type = payload[i].toInt()
+        val length = payload[i + 1].toInt() and 0xFF
+        i += 2
+        if (i + length > payload.size) return null
+        if (type == 2 && length >= 2) {
+            val case = if (length >= 3) level(i + 2) else null
+            return BatteryLevels(level(i), level(i + 1), case)
+        }
+        i += length
+    }
+    return null
+}
+
 internal fun buildQueryPackage(serviceId: Byte, commandId: Byte): ByteArray {
     val dataLength = 3 // 1 байт нуля + 2 байта ID команды
     val payload = ByteArray(6)
