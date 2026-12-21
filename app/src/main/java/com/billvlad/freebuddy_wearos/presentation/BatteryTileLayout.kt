@@ -12,6 +12,13 @@ import androidx.wear.protolayout.ProtoLayoutScope
 import androidx.wear.protolayout.ResourceBuilders as Res
 import com.billvlad.freebuddy_wearos.R
 
+internal fun batteryTint(level: Int?): Int = when {
+    level == null -> 0xFFA3A5AE
+    level <= 15 -> 0xFFFF706F
+    level <= 30 -> 0xFFFFCA54
+    else -> 0xFF36E48D
+}.toInt()
+
 internal class BatteryTileLayout(
     private val resources: ProtoLayoutScope,
     width: Int,
@@ -58,12 +65,7 @@ internal class BatteryTileLayout(
     }
 
     private fun gauge(level: Int?, label: String?): Layout.Box {
-        val tint = when {
-            level == null -> 0xFFA3A5AE
-            level <= 15 -> 0xFFFF706F
-            level <= 30 -> 0xFFFFCA54
-            else -> 0xFF36E48D
-        }.toInt()
+        val tint = batteryTint(level)
         val ring = Layout.Box.Builder()
             .setWidth(size(44))
             .setHeight(size(44))

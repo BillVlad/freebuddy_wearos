@@ -1,29 +1,88 @@
 package com.billvlad.freebuddy_wearos.presentation
 
-import android.Manifest
-import android.bluetooth.BluetoothManager
-import android.content.pm.PackageManager
-import android.os.Build
+import android.content.Context
 import android.util.Log
 import android.widget.Toast
+import androidx.wear.protolayout.LayoutElementBuilders.Layout
+import androidx.wear.protolayout.TimelineBuilders.TimeInterval
 import androidx.wear.protolayout.TimelineBuilders.Timeline
-import androidx.wear.tiles.RequestBuilders
+import androidx.wear.protolayout.TimelineBuilders.TimelineEntry
+import androidx.wear.tiles.EventBuilders.TileInteractionEvent
+import androidx.wear.tiles.RequestBuilders.TileRequest
 import androidx.wear.tiles.TileBuilders.Tile
 import androidx.wear.tiles.TileService
 import com.billvlad.freebuddy_wearos.R
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
-import java.util.UUID
+
+private const val REUSE_MS = 5_000L
+private const val EXPIRE_MS = 120_000L
+
+internal class AncReading(val mode: TileMode, val time: Long = System.currentTimeMillis())
+
+internal object AncReadings {
+    private val latest = MutableStateFlow<AncReading?>(null)
+    private var lastAttempt = 0L
+
+    fun recent(now: Long) = latest.value?.takeIf { now - it.time in 0 until REUSE_MS }
+
+    fun shouldRefresh(now: Long) = recent(now) == null && now - lastAttempt >= REUSE_MS
+
+    // The main activity receives unsolicited reports, including switches on an earbud.
+    fun publish(context: Context, code: Byte, source: Class<out TileService>? = null): AncReading {
+        val reading = AncReading(TileMode.entries.first { it.code == code })
+        val previous = latest.getAndUpdate { reading }
+        if (previous?.mode != reading.mode || reading.time - previous.time >= EXPIRE_MS / 2) {
+            val updater = TileService.getUpdater(context)
+            for (tile in listOf(BudsTileService::class.java, CompactBudsTileService::class.java)) {
+                if (tile != source) updater.requestUpdate(tile)
+            }
+        }
+        return reading
+    }
+
+    suspend fun refresh(service: BudsTileService, requested: TileMode?): AncReading {
+        lastAttempt = System.currentTimeMillis()
+        return withContext(Dispatchers.IO) {
+            BudsConnection.useForTile(service) { socket, input ->
+                // The other ANC layout may have finished its query while we were waiting.
+                if (requested == null) recent(System.currentTimeMillis())?.let { return@useForTile it }
+                val before = latest.value
+                if (requested != null) {
+                    socket.writePacket(buildAncPackage(requested.code))
+                    delay(150)
+                }
+                socket.writePacket(buildAncQuery())
+                if (input == null) {
+                    // MainActivity reads the stream and publishes the reply.
+                    withTimeoutOrNull(4_000) {
+                        latest.first { it != null && it !== before }
+                    } ?: throw IOException("No ANC status from FreeBuds")
+                } else {
+                    var mode: Byte?
+                    do {
+                        mode = parseAncMode(input.readBudsPayload())
+                    } while (mode == null)
+                    publish(service, mode, service.javaClass)
+                }
+            }
+        }
+    }
+}
 
 class CompactBudsTileService : BudsTileService() {
     override val compact = true
@@ -32,84 +91,83 @@ class CompactBudsTileService : BudsTileService() {
 open class BudsTileService : TileService() {
     protected open val compact = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var sending = false
 
-    override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<Tile> {
-        val device = requestParams.deviceConfiguration
-        val diameter = minOf(device.screenWidthDp, device.screenHeightDp)
-        val builder = BudsTileLayout(requestParams.scope, ::getString)
-        val layout = if (compact) {
-            builder.compact(device.screenWidthDp, device.screenHeightDp)
-        } else {
-            builder.build(diameter, device.fontScale)
+    override fun onTileRequest(requestParams: TileRequest): ListenableFuture<Tile> {
+        val requested = TileMode.fromClick(requestParams.currentState.lastClickableId)
+        if (requested == null) {
+            AncReadings.recent(System.currentTimeMillis())?.let {
+                return Futures.immediateFuture(render(requestParams, it))
+            }
         }
-        val tile = Tile.Builder()
-            .setResourcesVersion(RESOURCES_VERSION)
-            .setTileTimeline(Timeline.fromLayoutElement(layout))
-            .build()
 
-        val mode = TileMode.fromClick(requestParams.currentState.lastClickableId)
-        if (mode == null || sending) return Futures.immediateFuture(tile)
-
-        // Keep the service bound while the Bluetooth command is in flight.
         val result = SettableFuture.create<Tile>()
-        sending = true
         scope.launch {
             try {
-                val message = withContext(Dispatchers.IO) { send(mode) }
-                Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
-            } finally {
-                sending = false
-                result.set(tile)
+                val reading = AncReadings.refresh(this@BudsTileService, requested)
+                result.set(render(requestParams, reading))
+                if (requested != null) {
+                    showMessage(getString(R.string.tile_sent, getString(reading.mode.label)))
+                }
+            } catch (e: CancellationException) {
+                result.cancel(false)
+            } catch (e: Exception) {
+                Log.d("BudsTileService", "Could not read ANC status", e)
+                result.set(render(requestParams, null))
+                if (requested != null) {
+                    val message = when (e) {
+                        is SecurityException -> R.string.tile_permission
+                        is Unavailable -> e.messageId
+                        else -> R.string.tile_no_confirmation
+                    }
+                    showMessage(getString(message))
+                }
             }
         }
         return result
     }
 
+    private fun showMessage(message: String) {
+        Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onRecentInteractionEventsAsync(events: List<TileInteractionEvent>): ListenableFuture<Void> {
+        val event = events.lastOrNull()
+        val now = System.currentTimeMillis()
+        if (event?.eventType == TileInteractionEvent.ENTER &&
+            now - event.timestamp.toEpochMilli() in 0..10_000L && AncReadings.shouldRefresh(now)
+        ) {
+            getUpdater(this).requestUpdate(javaClass)
+        }
+        return super.onRecentInteractionEventsAsync(events)
+    }
+
+    private fun render(request: TileRequest, reading: AncReading?): Tile {
+        val device = request.deviceConfiguration
+        val builder = BudsTileLayout(request.scope, ::getString)
+        fun layout(mode: TileMode?): Layout {
+            val content = if (compact) {
+                builder.compact(device.screenWidthDp, device.screenHeightDp, mode)
+            } else {
+                builder.build(minOf(device.screenWidthDp, device.screenHeightDp), device.fontScale, mode)
+            }
+            return Layout.fromLayoutElement(content)
+        }
+
+        // Do not leave an old selection highlighted indefinitely on a cached tile.
+        val timeline = Timeline.Builder()
+        if (reading != null) {
+            val valid = TimeInterval.Builder()
+                .setStartMillis(reading.time)
+                .setEndMillis(reading.time + EXPIRE_MS)
+                .build()
+            timeline.addTimelineEntry(TimelineEntry.Builder().setValidity(valid).setLayout(layout(reading.mode)).build())
+        }
+        timeline.addTimelineEntry(TimelineEntry.Builder().setLayout(layout(null)).build())
+        return Tile.Builder().setResourcesVersion("3").setTileTimeline(timeline.build()).build()
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
-    }
-
-    private suspend fun send(mode: TileMode): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) return getString(R.string.tile_permission)
-
-        try {
-            val adapter = getSystemService(BluetoothManager::class.java)?.adapter
-            if (adapter?.isEnabled != true) return getString(R.string.tile_enable_bluetooth)
-            val buds = adapter.bondedDevices.firstOrNull {
-                it.name?.contains("FreeBuds 5i", ignoreCase = true) == true
-            } ?: return getString(R.string.tile_pair)
-
-            buds.createRfcommSocketToServiceRecord(SPP_UUID).use { socket ->
-                coroutineScope {
-                    // connect() blocks. Closing the socket interrupts it before the tile deadline.
-                    val timeout = launch {
-                        delay(6_000)
-                        socket.close()
-                    }
-                    try {
-                        socket.connect()
-                        socket.outputStream.write(buildAncPackage(mode.code))
-                        socket.outputStream.flush()
-                    } finally {
-                        timeout.cancel()
-                    }
-                }
-            }
-            return getString(R.string.tile_sent, getString(mode.label))
-        } catch (_: SecurityException) {
-            return getString(R.string.tile_permission)
-        } catch (e: IOException) {
-            Log.w("BudsTileService", "Could not send ANC command", e)
-            return getString(R.string.tile_failed)
-        }
-    }
-
-    private companion object {
-        const val RESOURCES_VERSION = "2"
-        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     }
 }

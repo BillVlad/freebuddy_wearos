@@ -1,11 +1,7 @@
 package com.billvlad.freebuddy_wearos.presentation
 
-import android.Manifest
-import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import androidx.wear.protolayout.LayoutElementBuilders.Layout
@@ -22,36 +18,25 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.DataInputStream
 import java.io.IOException
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
 
 private const val REFRESH_AFTER_MS = 60_000L
 private const val EXPIRE_AFTER_MS = 10 * 60_000L
 
 internal class Reading(val levels: BatteryLevels, val time: Long = System.currentTimeMillis())
 
-// The activity owns its socket and is the only reader of that stream.
 internal object BatteryReadings {
-    private val active = AtomicReference<BluetoothSocket?>()
     private val latest = MutableStateFlow<Reading?>(null)
     var lastAttempt = 0L
-
-    fun attach(socket: BluetoothSocket) = active.set(socket)
-    fun detach(socket: BluetoothSocket) = active.compareAndSet(socket, null)
 
     fun publish(context: Context, levels: BatteryLevels) {
         val old = latest.value
@@ -64,11 +49,9 @@ internal object BatteryReadings {
 
     fun cached(now: Long) = latest.value?.takeIf { now - it.time in 0 until REFRESH_AFTER_MS }
 
-    suspend fun queryActive(): Reading? {
-        val socket = active.get()?.takeIf { it.isConnected } ?: return null
+    suspend fun queryActive(socket: BluetoothSocket): Reading {
         val before = latest.value
-        socket.outputStream.write(buildQueryPackage(0x01, 0x08))
-        socket.outputStream.flush()
+        socket.writePacket(buildQueryPackage(0x01, 0x08))
         return withTimeoutOrNull(4_000) {
             latest.first { it != null && it !== before }
         } ?: throw IOException("No battery response on active connection")
@@ -154,51 +137,18 @@ class BatteryTileService : TileService() {
         return Tile.Builder().setResourcesVersion("1").setTileTimeline(timeline.build()).build()
     }
 
-    private suspend fun readBattery(): Reading {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-        ) throw Unavailable(R.string.tile_permission)
-        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
-        if (adapter?.isEnabled != true) throw Unavailable(R.string.tile_enable_bluetooth)
-        BatteryReadings.queryActive()?.let { return it }
-        val buds = adapter.bondedDevices.firstOrNull {
-            it.name?.contains("FreeBuds 5i", ignoreCase = true) == true
-        } ?: throw Unavailable(R.string.tile_pair)
-
-        return buds.createRfcommSocketToServiceRecord(SPP_UUID).use { socket ->
-            coroutineScope {
-                // A coroutine timeout alone cannot interrupt blocking RFCOMM connect/read.
-                val timeout = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        delay(5_500)
-                    } finally {
-                        socket.close()
-                    }
-                }
-                try {
-                    socket.connect()
-                    socket.outputStream.write(buildQueryPackage(0x01, 0x08))
-                    socket.outputStream.flush()
-                    val input = DataInputStream(socket.inputStream.buffered())
-                    var response: BatteryLevels?
-                    do {
-                        response = parseBattery(input.readBudsPayload())
-                    } while (response == null)
-                    BatteryReadings.remember(response)
-                } finally {
-                    timeout.cancel()
-                }
-            }
-        }
+    private suspend fun readBattery(): Reading = BudsConnection.useForTile(this) { socket, input ->
+        if (input == null) return@useForTile BatteryReadings.queryActive(socket)
+        socket.writePacket(buildQueryPackage(0x01, 0x08))
+        var response: BatteryLevels?
+        do {
+            response = parseBattery(input.readBudsPayload())
+        } while (response == null)
+        BatteryReadings.remember(response)
     }
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
-    }
-
-    private class Unavailable(val messageId: Int) : IOException()
-    private companion object {
-        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     }
 }

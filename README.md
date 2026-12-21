@@ -10,24 +10,33 @@ This project is a written with AI (specially Gemini)... Ya, imma dumb for coding
 
 ## 🌟 Features
 
+- **Single-screen controls** show both earbuds, the case and all three listening modes without scrolling. If the connection drops, FreeBuddy shows a retry button.
 - **Bidirectional State Sync:** Displays real-time battery status (Left, Right, Case) and actively synchronizes the ANC mode button highlight with the physical touch controls on your earbuds.
 - **Samsung 2×1 card** with three one-tap actions in a scrollable group alongside other Galaxy Watch cards.
 - **FreeBuddy · Заряд 2×1** displays the left earbud (L), right earbud (R) and case charge as three gauges. Tap anywhere on the card to refresh it directly from the watch.
 - **Full-screen Wear OS tile** with labeled buttons. Both ANC layouts send the same Bluetooth commands in the background without opening an activity.
 
+<img src="docs/main-screen.png" width="225" alt="Main screen mockup with charge gauges and noise cancellation selected" />
+
+*Main screen mockup with sample readings.*
+
 ## Galaxy Watch setup
+
+Download the APK from [GitHub Releases](https://github.com/BillVlad/freebuddy_wearos/releases/latest) and install it on the watch.
 
 1. Pair the FreeBuds 5i with the watch, open FreeBuddy once and grant **Nearby devices** access on the watch.
 2. Scroll to the bottom of a Samsung card group, tap **+** (**Добавить карточки**) and select **FreeBuddy · ANC 2×1**. The card can be placed in the same list as Samsung Health or Battery.
-3. Tap the **mint** icon for noise cancellation, **blue** for awareness, or **gray** to turn both off. Colors identify the actions. To see the current mode reported by the earbuds, open FreeBuddy.
+3. Tap the **mint** icon for noise cancellation, **blue** for awareness, or **gray** to turn both off. A white outline marks the mode reported by the earbuds on both ANC tiles. If the mode is unknown, all three buttons stay available with no outline.
 
 <img src="app/src/main/res/drawable/compact_tile_preview.png" width="252" alt="Noise cancellation, awareness and off" />
+
+FreeBuddy reads the mode after a tap and when Wear OS reports a new visit to the tile. The two ANC tiles share readings for five seconds. While the app is connected, it also forwards changes made on the earbuds. With the app closed, a physical switch may only appear on the next tile refresh. A reading expires after two minutes.
 
 To add the battery card, use the same **+** menu and choose **FreeBuddy · Заряд 2×1**. The card can reuse a reading for one minute. It requests a refresh when Wear OS reports a new visit after that interval. A tap always requests a new reading. Missing values and readings older than ten minutes appear as dashes.
 
 <img src="app/src/main/res/drawable/battery_tile_preview.png" width="252" alt="Left earbud, right earbud and charging case battery levels" />
 
-The compact ANC card was tested on a Galaxy Watch4 Classic (SM-R890), One UI 8 Watch, Wear OS 6. The battery card has passed local tests and still needs verification on a watch. Both cards use Samsung-specific manifest metadata (`com.samsung.android.wearable.tiles.LAYOUT_TYPE` set to `2x1`). Other launchers may ignore the size. For the standard full-screen tile, choose **FreeBuddy · Управление ANC** in the tile carousel.
+Both compact cards, including the active mode indicator, were tested on a Galaxy Watch4 Classic (SM-R890) running One UI 8 Watch and Wear OS 6. Both cards use Samsung-specific manifest metadata (`com.samsung.android.wearable.tiles.LAYOUT_TYPE` set to `2x1`). Other launchers may ignore the size. For the standard full-screen tile, choose **FreeBuddy · Управление ANC** in the tile carousel.
 
 ### Local builds
 

@@ -9,6 +9,8 @@ import androidx.wear.protolayout.LayoutElementBuilders as Layout
 import androidx.wear.protolayout.ModifiersBuilders as Mod
 import androidx.wear.protolayout.ProtoLayoutScope
 import androidx.wear.protolayout.ResourceBuilders as Res
+import androidx.wear.protolayout.TypeBuilders.FloatProp
+import androidx.wear.protolayout.TypeBuilders.StringProp
 import com.billvlad.freebuddy_wearos.R
 
 internal enum class TileMode(
@@ -34,7 +36,7 @@ internal class BudsTileLayout(
     private val resources: ProtoLayoutScope,
     private val getString: (Int) -> String
 ) {
-    fun compact(width: Int, height: Int): Layout.Box {
+    fun compact(width: Int, height: Int, active: TileMode? = null): Layout.Box {
         val scale = minOf(
             (width.takeIf { it > 0 } ?: 168) / 168f,
             (height.takeIf { it > 0 } ?: 64) / 64f,
@@ -49,8 +51,12 @@ internal class BudsTileLayout(
                 Layout.Box.Builder()
                     .setWidth(dp(48 * scale))
                     .setHeight(dp(48 * scale))
-                    .setModifiers(buttonModifiers(mode, 24 * scale))
-                    .addContent(icon(mode, 42 * scale))
+                    .setModifiers(buttonModifiers(mode, 24 * scale, active))
+                    .addContent(icon(mode, scale * when {
+                        active == null -> 42
+                        mode == active -> 38
+                        else -> 32
+                    }))
                     .build()
             )
         }
@@ -67,7 +73,7 @@ internal class BudsTileLayout(
             .build()
     }
 
-    fun build(diameter: Int, fontScale: Float): Layout.Box {
+    fun build(diameter: Int, fontScale: Float, active: TileMode? = null): Layout.Box {
         val scale = (diameter.takeIf { it > 0 } ?: 180).coerceAtMost(220) / 180f
         val column = Layout.Column.Builder()
             .setHorizontalAlignment(Layout.HORIZONTAL_ALIGN_CENTER)
@@ -75,7 +81,7 @@ internal class BudsTileLayout(
             if (mode != TileMode.ANC) {
                 column.addContent(Layout.Spacer.Builder().setHeight(dp(5 * scale)).build())
             }
-            column.addContent(pill(mode, scale, fontScale))
+            column.addContent(pill(mode, scale, fontScale, active))
         }
         return Layout.Box.Builder()
             .setWidth(expand())
@@ -90,7 +96,8 @@ internal class BudsTileLayout(
     private fun pill(
         mode: TileMode,
         scale: Float,
-        fontScale: Float
+        fontScale: Float,
+        active: TileMode?
     ): Layout.Box {
         // The middle row has the full chord of the round screen available.
         val middle = mode == TileMode.AWARE
@@ -118,12 +125,12 @@ internal class BudsTileLayout(
         return Layout.Box.Builder()
             .setWidth(dp(width))
             .setHeight(dp(height))
-            .setModifiers(buttonModifiers(mode, height / 2))
+            .setModifiers(buttonModifiers(mode, height / 2, active))
             .addContent(row)
             .build()
     }
 
-    private fun buttonModifiers(mode: TileMode, radius: Float): Mod.Modifiers {
+    private fun buttonModifiers(mode: TileMode, radius: Float, active: TileMode?): Mod.Modifiers {
         val clickable = Mod.Clickable.Builder()
             .setId(mode.clickId)
             .setOnClick(LoadAction.Builder().build())
@@ -135,12 +142,21 @@ internal class BudsTileLayout(
         val semantics = Mod.Semantics.Builder()
             .setRole(Mod.SEMANTICS_ROLE_BUTTON)
             .setContentDescription(getString(mode.description))
-            .build()
-        return Mod.Modifiers.Builder()
+        val modifiers = Mod.Modifiers.Builder()
             .setBackground(background)
             .setClickable(clickable)
-            .setSemantics(semantics)
-            .build()
+        if (mode == active) {
+            semantics.setStateDescription(StringProp.Builder(getString(R.string.tile_active)).build())
+            modifiers.setBorder(
+                Mod.Border.Builder()
+                    .setWidth(dp(radius / 10f))
+                    .setColor(argb(0xFFFFFFFF.toInt()))
+                    .build()
+            )
+        } else if (active != null) {
+            modifiers.setOpacity(FloatProp.Builder(0.65f).build())
+        }
+        return modifiers.setSemantics(semantics.build()).build()
     }
 
     private fun icon(mode: TileMode, size: Float): Layout.Image {

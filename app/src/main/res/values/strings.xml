@@ -1,5 +1,20 @@
 <resources>
     <string name="app_name">FreeBuddy</string>
+    <string name="buds_model">FreeBuds 5i</string>
+    <string name="buds_connected">FreeBuds 5i подключены</string>
+    <string name="buds_connecting">Подключение…</string>
+    <string name="buds_disconnected">Связь потеряна</string>
+    <string name="buds_failed">Не удалось подключиться</string>
+    <string name="buds_permission">Нужен доступ к устройствам поблизости</string>
+    <string name="buds_pair">Сопрягите наушники с часами</string>
+    <string name="buds_retry">Повторить</string>
+    <string name="buds_allow">Дать доступ</string>
+    <string name="buds_anc">Шумоподавление</string>
+    <string name="buds_off">ANC выкл.</string>
+    <string name="buds_select">Выберите режим</string>
+    <string name="buds_battery_left">Левый наушник, %1$s</string>
+    <string name="buds_battery_right">Правый наушник, %1$s</string>
+    <string name="buds_battery_case">Кейс, %1$s</string>
     <string name="tile_title">FreeBuddy · Управление ANC</string>
     <string name="tile_anc">Тишина</string>
     <string name="tile_aware">Прозрачность</string>
@@ -12,6 +27,8 @@
     <string name="tile_pair">Сопрягите FreeBuds 5i с часами</string>
     <string name="tile_failed">Не удалось подключиться к FreeBuds 5i</string>
     <string name="tile_sent">FreeBuds 5i · %1$s</string>
+    <string name="tile_active">Текущий режим</string>
+    <string name="tile_no_confirmation">Не удалось подтвердить режим FreeBuds</string>
     <string name="compact_tile_title">FreeBuddy · ANC 2×1</string>
     <string name="compact_tile_description">Тишина, прозрачность, выключение</string>
     <string name="battery_tile_title">FreeBuddy · Заряд 2×1</string>

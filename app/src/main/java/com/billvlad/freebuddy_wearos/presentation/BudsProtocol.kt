@@ -4,6 +4,26 @@ import java.io.DataInputStream
 
 internal data class BatteryLevels(val left: Int?, val right: Int?, val case: Int?)
 
+internal fun buildAncQuery() = buildQueryPackage(0x2B, 0x2A)
+
+// 2B 04 is a write acknowledgement. Only 2B 2A reports the current mode.
+internal fun parseAncMode(payload: ByteArray): Byte? {
+    if (payload.size < 3 || payload[1].toInt() != 0x2B || payload[2].toInt() != 0x2A) return null
+    var i = 3
+    while (i + 1 < payload.size) {
+        val type = payload[i].toInt()
+        val length = payload[i + 1].toInt() and 0xFF
+        i += 2
+        if (i + length > payload.size) return null
+        if (type == 1 && length > 0) {
+            val mode = payload[if (length == 1) i else i + 1]
+            return mode.takeIf { it.toInt() in 0..2 }
+        }
+        i += length
+    }
+    return null
+}
+
 // Both the main screen and a one-shot tile request receive interleaved status packets.
 internal fun DataInputStream.readBudsPayload(): ByteArray {
     while (true) {
